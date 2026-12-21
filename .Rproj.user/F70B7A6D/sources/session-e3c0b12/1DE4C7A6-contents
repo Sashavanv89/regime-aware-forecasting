@@ -1,0 +1,198 @@
+---
+title: "Regime-Aware Forecasting Recovery"
+subtitle: "Closing the Detect-Decide-Forecast Loop on U.S. Census EITS Series"
+author: "Alexander Van Voorhis, MBA, MS Data Analytics"
+date: today
+format:
+  beamer:
+    aspectratio: 169
+    theme: default
+    fontsize: 10pt
+    slide-level: 2
+    include-in-header:
+      text: |
+        \usepackage{booktabs}
+        \definecolor{execTeal}{HTML}{0F766E}
+        \definecolor{execDark}{HTML}{111827}
+        \definecolor{execMuted}{HTML}{4B5563}
+        \setbeamercolor{structure}{fg=execTeal}
+        \setbeamercolor{frametitle}{fg=execDark}
+        \setbeamercolor{title}{fg=execDark}
+        \setbeamercolor{subtitle}{fg=execMuted}
+        \setbeamercolor{block title}{bg=execTeal!12,fg=execDark}
+        \setbeamercolor{block body}{bg=execTeal!4}
+        \setbeamertemplate{navigation symbols}{}
+        \setbeamertemplate{footline}[frame number]
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r setup}
+library(tidyverse)
+library(knitr)
+library(scales)
+
+full_tbl  <- readr::read_csv("../artifacts/policy_comparison.csv", show_col_types = FALSE)
+acute_tbl <- readr::read_csv("../artifacts/policy_comparison_acute_24m.csv", show_col_types = FALSE)
+fwd_tbl   <- readr::read_csv("../artifacts/forward_12m_projection.csv", show_col_types = FALSE)
+
+pull_val <- function(df, sid, pol, h, col) {
+  df %>%
+    filter(series_id == sid, policy == pol, horizon == h) %>%
+    pull({{ col }}) %>%
+    first()
+}
+
+ret_base_12   <- pull_val(full_tbl, "MRTS_44000_SM_SA", "baseline_full_history", 12, mape_pct)
+ret_adapt_12  <- pull_val(full_tbl, "MRTS_44000_SM_SA", "adaptive_weighting", 12, mape_pct)
+ret_save_12   <- pull_val(full_tbl, "MRTS_44000_SM_SA", "adaptive_weighting", 12, err_avoided_billions)
+
+whs_base_12   <- pull_val(full_tbl, "MWTS_42_SM_SA", "baseline_full_history", 12, mape_pct)
+whs_reset_12  <- pull_val(full_tbl, "MWTS_42_SM_SA", "hard_window_reset", 12, mape_pct)
+whs_save_12   <- pull_val(full_tbl, "MWTS_42_SM_SA", "hard_window_reset", 12, err_avoided_billions)
+
+whs_acute_b12 <- pull_val(acute_tbl, "MWTS_42_SM_SA", "baseline_full_history", 12, mape_pct)
+whs_acute_r12 <- pull_val(acute_tbl, "MWTS_42_SM_SA", "hard_window_reset", 12, mape_pct)
+```
+
+## Executive Headline
+
+**Standard smoothing models lag structural breaks and carry stale history into next year's budget.**
+
+\vspace{0.5em}
+
+::: {.columns align=top}
+::: {.column width="32%"}
+### Retail Sales (SA)
+**`r sprintf("%.2f%% to %.2f%%", ret_base_12, ret_adapt_12)`**
+
+12-month MAPE reduction under **Adaptive Weighting** (`r sprintf("$%.0fB", ret_save_12)` cumulative error avoided).
+:::
+
+::: {.column width="32%"}
+### Wholesale Sales (SA)
+**`r sprintf("%.2f%% to %.2f%%", whs_base_12, whs_reset_12)`**
+
+12-month MAPE reduction under **Hard Window Reset** (`r sprintf("$%.1fT", whs_save_12 / 1000)` cumulative error avoided).
+:::
+
+::: {.column width="32%"}
+### Acute 24-Mo Shock
+**`r sprintf("%.1f%% to %.1f%%", whs_acute_b12, whs_acute_r12)`**
+
+Wholesale 12-month MAPE cut in half during `2020-04` to `2022-03`; **0 false resets** on the NSA control.
+:::
+:::
+
+\vspace{0.8em}
+
+> **Core Takeaway:** Pairing causal MODWT-RLT break detection with explicit forecast recovery rules eliminates severe post-shock under-forecasting without disturbing stable accounts.
+
+## What Changed: Separating Persistent Breaks from Noise
+
+![](../artifacts/fig1_regime_timeline.png){width="86%" fig-align="center"}
+
+* **Locked Signal:** The causal Haar MODWT-RLT monitor flagged **`2020-04-01`** on both SA series (`z = -28.72` Retail, `z = -20.29` Wholesale), followed by the `2021-04-01` rebound echo (`+13.26`, `+6.18`).
+* **Zero False Triggers:** `MRTS_44000_SM_NSA` logged **0 persistent alarms**, confirming seasonal noise does not trigger unnecessary model intervention.
+
+## The Operating Policy: When to Reset vs. Adapt
+
+| Monitor State | Operational Meaning | Monthly Close Forecast Action |
+| :--- | :--- | :--- |
+| **Normal** | Stable variance & drift within bounds | Keep **Full-History Damped Holt** baseline |
+| **Watch** | Isolated single-month spike / true-up | **Hold baseline steady**; log variance note |
+| **Persistent Signal** | Multi-month structural shift confirmed | Trigger **Hard Reset** or **Adaptive Weighting** |
+
+\vspace{0.8em}
+
+**Why Two Recovery Modes Matter:**
+
+* **Hard Window Reset** strips out pre-break bias fastest during steep structural repricing (Wholesale `2020-2022`), cutting 12-month bias from **-19.0% to -0.8%**.
+* **Adaptive Weighting** ($\alpha = 0.75$, $\beta = 0.05$, $\phi = 0.82$) preserves full-history stability and avoids short-window noise once growth moderates (Retail `2022-2026`).
+
+## Forecast Policy Comparison (Walk-Forward Backtest)
+
+![](../artifacts/fig2_policy_mape_comparison.png){width="80%" fig-align="center"}
+
+* **Strictly Causal:** Walk-forward origins `2020-04` through `2026-09` (2,754 scored forecasts; zero look-ahead).
+* **Horizon Leverage:** The longer the planning horizon (`h = 6, 12`), the larger the penalty for carrying stale pre-break history.
+
+## Cumulative Dollar Error & Acute Recovery Payoff
+
+::: {.columns align=center}
+::: {.column width="54%"}
+![](../artifacts/fig3_cumulative_dollar_error.png){width="100%"}
+:::
+
+::: {.column width="46%"}
+**Acute 24-Mo Recovery (`h = 12`)**
+
+\vspace{0.3em}
+\scriptsize
+```{r acute-table}
+acute_tbl %>%
+  filter(series_id != "MRTS_44000_SM_NSA", horizon == 12) %>%
+  transmute(
+    Series = if_else(series_id == "MRTS_44000_SM_SA", "Retail", "Wholesale"),
+    Policy = recode(policy,
+      "baseline_full_history" = "Baseline",
+      "hard_window_reset"     = "Hard Reset",
+      "adaptive_weighting"    = "Adaptive"
+    ),
+    MAPE  = sprintf("%.1f%%", mape_pct),
+    Bias  = sprintf("%+.1f%%", mpe_bias_pct),
+    Saved = sprintf("$%.0fB", err_avoided_billions)
+  ) %>%
+  kable(format = "latex", booktabs = TRUE, align = c("l", "l", "r", "r", "r"))
+```
+\normalsize
+\vspace{0.5em}
+
+* Most dollar savings accumulate in the **first 24 months** post-break.
+* NSA control remained identical (`0.00` spread) across all policies.
+:::
+:::
+
+## Updated 12-Month Forward Outlook (Nov 2026 -- Oct 2027)
+
+![](../artifacts/fig4_forward_12m_projection.png){width="76%" fig-align="center"}
+
+\vspace{0.2em}
+\footnotesize
+```{r fwd-summary}
+fwd_summary <- fwd_tbl %>%
+  group_by(series_name) %>%
+  summarise(
+    `12-Mo Total (Adaptive)` = sprintf("$%.2fT", sum(adapt_b) / 1000),
+    `12-Mo Total (Baseline)` = sprintf("$%.2fT", sum(base_b) / 1000),
+    `Avg Monthly Run-Rate`   = sprintf("$%.1fB", mean(adapt_b)),
+    `End-of-Horizon 80% Band` = sprintf("$%.1fB - $%.1fB", last(lo80_b), last(hi80_b)),
+    .groups = "drop"
+  ) %>%
+  rename(Series = series_name)
+
+kable(fwd_summary, format = "latex", booktabs = TRUE, align = c("l", "r", "r", "r", "r"))
+```
+\normalsize
+
+## Operational Cadence & Technical Traceability
+
+::: {.columns align=top}
+::: {.column width="52%"}
+### Monthly Close / Budget Governance
+1. **Close +1:** Refresh monthly actuals (`census_macro_panel.csv` or ERP GL extract).
+2. **Close +2:** Run causal MODWT-RLT state check (`Normal` / `Watch` / `Persistent`).
+3. **Close +3:** Apply locked forecast policy; require FP&A Director sign-off before toggling Hard Reset.
+4. **Close +4:** Publish 12-month rolling projection and dollar variance bridge.
+:::
+
+::: {.column width="46%"}
+### Portfolio Traceability
+* **Detection Engine:** `Sashavanv89/fpa-wavelet-variance-diagnostics` (73/73 `pytest` parity vs. R `waveslim`)
+* **Signal vs. Noise:** `Sashavanv89/harmonic-statistical-synthesis`
+* **Revenue Baseline:** `Sashavanv89/driver-based-revenue-forecasting`
+* **Data Provenance:** U.S. Census Bureau EITS (`2018-01` to `2026-10`, 106 months, 0 missing)
+:::
+:::

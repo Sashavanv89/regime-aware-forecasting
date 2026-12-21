@@ -1,0 +1,27 @@
+{
+    "id": "8ABB1791",
+    "path": "~/regime-aware-forecasting/03_metrics_and_plots.R",
+    "project_path": "03_metrics_and_plots.R",
+    "type": "r_source",
+    "hash": "1387381728",
+    "contents": "",
+    "dirty": false,
+    "created": 1797885330219.0,
+    "source_on_save": false,
+    "relative_order": 3,
+    "properties": {
+        "tempName": "Untitled1",
+        "source_window_id": "",
+        "Source": "Source",
+        "cursorPosition": "242,1",
+        "scrollLine": "143"
+    },
+    "folds": "",
+    "lastKnownWriteTime": 1797885390,
+    "encoding": "UTF-8",
+    "collab_server": "",
+    "source_window": "",
+    "last_content_update": 1797885390346,
+    "read_only": false,
+    "read_only_alternatives": []
+}
